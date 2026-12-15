@@ -17,10 +17,41 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+  flutter_native_splash: ^2.4.8
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/branding/logo.png
   fonts:
     - family: Jua
       fonts:
         - asset: assets/fonts/Jua-Regular.ttf
+
+# 앱 아이콘: `dart run flutter_launcher_icons` 로 android/ 와 web/ 아이콘을 다시 만든다.
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: assets/branding/icon.png
+  adaptive_icon_background: assets/branding/icon-background.png
+  adaptive_icon_foreground: assets/branding/icon-foreground.png
+  min_sdk_android: 21
+  web:
+    generate: true
+    image_path: assets/branding/icon.png
+    background_color: "#2fb4c4"
+    theme_color: "#2fb4c4"
+
+# 첫 화면(스플래시): `dart run flutter_native_splash:create` 로 다시 만든다.
+# 인트로 화면의 첫 프레임과 같은 하늘색·로고라서 이어서 보인다.
+flutter_native_splash:
+  color: "#2fb4c4"
+  image: assets/branding/logo.png
+  android_12:
+    image: assets/branding/splash-android12.png
+    color: "#2fb4c4"
+  android: true
+  ios: false
+  web: false
+  fullscreen: true
