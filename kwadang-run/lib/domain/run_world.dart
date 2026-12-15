@@ -82,6 +82,10 @@ class RunWorld {
 
   Phase phase = Phase.title;
 
+  /// 첫 화면에서 배경이 흘러간 거리(px). 게임에는 영향이 없다.
+  double titleX = 0;
+  static const titleSpeed = 330.0;
+
   /// 화면에 보이는 가로 폭(가상 좌표). 넓은 화면이면 800보다 크다. 급습 새가 화면 오른쪽 끝에서 나오게 쓴다.
   double viewWidth = viewW;
   double camX = 0, speed = 330, genX = 0, shake = 0, t = 0;
@@ -412,6 +416,12 @@ class RunWorld {
       p.vy += gravity * 0.5 * dt;
       p.y += p.vy * dt * 0.5;
       p.rot += dt * 9;
+      return;
+    }
+    if (phase == Phase.title) {
+      // 첫 화면: 주인공이 제자리에서 달리고 배경만 흘러간다. 탭하면 진짜 달리기 시작.
+      titleX += dt * titleSpeed;
+      p.run += dt * titleSpeed / 38;
       return;
     }
     if (phase != Phase.play) {

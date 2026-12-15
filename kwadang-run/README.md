@@ -8,15 +8,15 @@
 - 상자는 밟고 올라갈 수 있다(상자 다리, 상자 계단). 옆에서 부딪히면 꽈당.
 - 1000m마다 배경 5종이 바뀐다(햇살 들판 → 노을 사막 → 별밤 숲 → 눈꽃 산 → 용암 동굴). 엔딩 없음.
 - 기록: 최고 점수, 함정 도감, 이 기기 랭킹 상위 10개(닉네임 8자).
-- 켤 때: 하늘색 시작 화면 → 주인공이 꽈당 넘어지는 인트로(2.6초, 누르면 건너뜀) → 게임.
+- 켤 때: 하늘색 시작 화면(로고) → 제목 화면에서 주인공이 계속 달린다 → 화면을 탭하면 바로 시작.
 
 ## 구조
 ```
 lib/
   domain/   규칙과 물리(순수 Dart). catalog.dart 함정·배경 목록, run_world.dart 한 판, records.dart 기록
   data/     기기 저장(shared_preferences)
-  presentation/  Flame 게임(kwadang_game.dart), 캔버스 그림(world_painter.dart), 랭킹·도감 화면(overlays.dart), 인트로(intro_screen.dart)
-assets/branding/ 아이콘·로고·스플래시 원본 그림
+  presentation/  Flame 게임(kwadang_game.dart), 캔버스 그림(world_painter.dart), 랭킹·도감 화면(overlays.dart)
+assets/branding/ 아이콘·스플래시 원본 그림
 tool/make_icons.py  아이콘 그림을 만드는 스크립트(Python + Pillow)
 test/       규칙 시험, 시험용 봇(bot.dart), 앱 시험
 ```

@@ -22,8 +22,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  assets:
-    - assets/branding/logo.png
   fonts:
     - family: Jua
       fonts:
