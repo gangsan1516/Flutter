@@ -27,6 +27,7 @@ class KwadangApp extends StatelessWidget {
       title: '꽈당런',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Jua'),
+      // 첫 화면은 게임의 제목 화면이다. 주인공이 계속 달리고, 탭하면 바로 시작한다.
       home: GameWidget<KwadangGame>(
         game: game,
         autofocus: true,

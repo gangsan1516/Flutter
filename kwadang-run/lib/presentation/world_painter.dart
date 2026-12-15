@@ -111,7 +111,9 @@ class WorldPainter {
   }
 
   void _paintWorld(Canvas c, double vw, double top, double vh) {
-    final camX = w.camX, t = w.t;
+    // 첫 화면에서는 titleX만큼 배경을 흘려 달리는 것처럼 보이게 한다.
+    final title = w.phase == Phase.title;
+    final camX = title ? w.titleX : w.camX, t = w.t;
     final bottom = vh - top + 60;
     c.save();
     if (w.shake > 0) c.translate((_jitter.nextDouble() - 0.5) * w.shake, (_jitter.nextDouble() - 0.5) * w.shake);
@@ -153,11 +155,16 @@ class WorldPainter {
       return !(x > vw + 80 || x + e.w < -80);
     }
 
-    for (final e in w.ents) {
-      if (e.kind == EntKind.ground && visible(e)) _ground(c, e, bottom);
+    if (title) {
+      // 함정 없는 평평한 땅만 끝없이 흘러간다.
+      _ground(c, Ent(EntKind.ground, x: camX - 100, w: vw + 300), bottom, camX);
+    } else {
+      for (final e in w.ents) {
+        if (e.kind == EntKind.ground && visible(e)) _ground(c, e, bottom, camX);
+      }
     }
     for (final e in w.ents) {
-      if (!visible(e)) continue;
+      if (title || !visible(e)) continue;
       switch (e.kind) {
         case EntKind.crate:
           _crate(c, e);
@@ -255,8 +262,8 @@ class WorldPainter {
 
   // ---------- 물건 그리기 ----------
 
-  void _ground(Canvas c, Ent e, double bottom) {
-    final x = e.x - w.camX, y = groundY + e.dy;
+  void _ground(Canvas c, Ent e, double bottom, double camX) {
+    final x = e.x - camX, y = groundY + e.dy;
     final ox = (e.crumble && e.state == 1) ? math.sin(w.t * 90) * 3.5 : 0.0;
     // 조각 사이에 실금이 보이지 않게 1px 겹친다.
     c.drawRect(Rect.fromLTWH(x + ox, y, e.w + 1, bottom - y + 60), Paint()..color = _tc((b) => b.dirt));
@@ -427,7 +434,7 @@ class WorldPainter {
     c.translate(playerX, p.y - 18 * sy);
     if (dead) c.rotate(p.rot);
     const foot = Color(0xFFC95F16);
-    if (p.ground && w.phase == Phase.play) {
+    if (p.ground && (w.phase == Phase.play || w.phase == Phase.title)) {
       final a = math.sin(p.run * 2.2);
       _circle(c, -7 + a * 6, 16 * sy, 5, foot);
       _circle(c, 7 - a * 6, 16 * sy, 5, foot);
