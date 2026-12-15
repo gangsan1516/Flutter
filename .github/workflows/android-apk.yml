@@ -1,0 +1,68 @@
+# 안드로이드 APK 자동 빌드
+# main에 push하거나 PR을 열면 앱마다 APK를 만들어 Actions 실행 화면의 Artifacts에 올린다.
+# Actions 탭의 "Run workflow" 버튼으로 손으로도 돌릴 수 있다.
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: hello-world
+            dir: .
+          - app: kwadang-run
+            dir: kwadang-run
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - name: 소스 받기
+        uses: actions/checkout@v4
+
+      - name: Java 17 준비
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Flutter 준비
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - name: 패키지 받기
+        run: flutter pub get
+
+      - name: 코드 검사
+        run: flutter analyze
+
+      - name: 시험
+        if: hashFiles(format('{0}/test/**', matrix.dir)) != ''
+        run: flutter test
+
+      - name: APK 빌드 (release, debug 키로 서명)
+        run: flutter build apk --release
+
+      - name: APK 이름 정리
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/dist/${{ matrix.app }}-${{ github.run_number }}.apk"
+          ls -la "$GITHUB_WORKSPACE/dist"
+
+      - name: APK 올리기
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-apk-${{ github.run_number }}
+          path: dist/*.apk
+          retention-days: 14
