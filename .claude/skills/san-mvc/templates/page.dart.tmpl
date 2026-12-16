@@ -1,33 +1,59 @@
-import 'package:flutter/foundation.dart';
-import '../models/{{snake_name}}_model.dart';
-import '../services/{{snake_name}}_service.dart';
+import 'package:material_ui/material_ui.dart';
+import '../controllers/{{snake_name}}_controller.dart';
 
-class {{PascalName}}Controller extends ChangeNotifier {
-  final {{PascalName}}Service _service;
+class {{PascalName}}Page extends StatefulWidget {
+  const {{PascalName}}Page({super.key});
 
-  {{PascalName}}Controller({{{PascalName}}Service? service})
-      : _service = service ?? {{PascalName}}Service();
+  @override
+  State<{{PascalName}}Page> createState() => _{{PascalName}}PageState();
+}
 
-  {{PascalName}}Model _state = const {{PascalName}}Model();
-  bool _isLoading = false;
+class _{{PascalName}}PageState extends State<{{PascalName}}Page> {
+  late final {{PascalName}}Controller _controller;
 
-  {{PascalName}}Model get state => _state;
-  bool get isLoading => _isLoading;
-
-  Future<void> initialize() async {
-    _isLoading = true;
-    notifyListeners();
-
-    try {
-      _state = await _service.fetchInitialData();
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
+  @override
+  void initState() {
+    super.initState();
+    _controller = {{PascalName}}Controller()..initialize();
   }
 
-  void incrementCount() {
-    _state = _service.increment(_state);
-    notifyListeners();
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('{{PascalName}}'),
+      ),
+      body: Center(
+        child: ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) {
+            if (_controller.isLoading) {
+              return const CircularProgressIndicator();
+            }
+            return Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(_controller.state.title),
+                const SizedBox(height: 8),
+                Text(
+                  '${_controller.state.count}',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _controller.incrementCount,
+        child: const Icon(Icons.add),
+      ),
+    );
   }
 }
