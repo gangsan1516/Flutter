@@ -1,0 +1,33 @@
+name: kkoma_sanshin
+description: 꼬마 산신 도깨비 밤 - 안드로이드 앱 (게임 화면은 assets/game 안의 출시판을 그대로 띄운다)
+publish_to: none
+# 스토어에 올릴 때마다 + 뒤 숫자(versionCode)를 1씩 올린다
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.14.0
+  webview_flutter: ^4.14.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter:
+  assets:
+    - assets/game/
+    - assets/game/fonts/
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: assets/branding/icon-512.png
+  adaptive_icon_background: "#141a3a"
+  adaptive_icon_foreground: assets/branding/icon-foreground-1024.png
+  min_sdk_android: 24
