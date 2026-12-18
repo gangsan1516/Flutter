@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21" # AGP 9의 lint가 JDK 21 API(List.removeLast)를 쓴다. 앱 바이트코드는 17 그대로
 
       - uses: subosito/flutter-action@v2
         with:
