@@ -58,6 +58,7 @@ h2{font-size:28px;color:var(--gold);margin-bottom:10px}
 .shop span{flex:1}
 .shop small{display:block;color:var(--soft)}
 .shop button{min-width:112px}
+.shop .pnote{display:block;background:none;padding:2px 2px 0;color:var(--soft)}
 .coins{font-size:18px;color:var(--gold)}
 #help .box{width:min(620px,100%)}
 .guide{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 6px}
@@ -203,6 +204,7 @@ h2{font-size:28px;color:var(--gold);margin-bottom:10px}
 <div class="layer" id="petL"><div class="box">
   <h2>누구를 데려갈까요?</h2>
   <div class="heroes" id="petList"></div>
+  <div class="shop" id="petUp"></div>
   <div class="note">펫은 판 처음부터 곁에서 함께 싸워요. 한 판에 하나만 데려가요.</div>
   <div class="coins" id="petCoins"></div>
   <div class="row"><button class="main" id="petOk">펫 없이 할래요</button><button data-close>돌아가기</button></div>
@@ -322,11 +324,25 @@ var SG = (function () {
     dong: { n: '동이', evo: '상쇠 동이', role: '북소리', start: 'drum', hp: 125, sp: 0.97, price: 1000, quakeAtk: 'stomp', desc: '풍물패 막내. 북을 둥둥 울려 둘레를 밀어내고, 물동이도 쏟아요' }
   };
   // 펫: 엽전으로 데려오고, 판 처음부터 곁에서 함께 싸운다 (한 판에 하나)
+  // 펫: 새 펫은 여기와 stepPet의 움직임, render.js의 펫 그림에 더하면 된다 (docs/add-character.md)
+  // upc: 키우기 값의 기준(단계 n → upc×n 엽전), sk: 펫마다 다른 재주
   var PETS = {
-    sap:    { n: '삽살이', role: '물기',   price: 250, d: 22, cd: 0.7, range: 190, desc: '가까운 도깨비에게 달려가 물고 밀쳐 내요' },
-    kkachi: { n: '까치',   role: '깃털',   price: 350, d: 11, cd: 0.8, range: 300, mag: 0.15, desc: '머리 위를 날며 깃털을 던지고, 구슬을 15% 더 멀리서 끌어와요' }
+    sap:    { n: '삽살이', role: '물기',   price: 250, upc: 40, d: 22, cd: 0.7, range: 190, desc: '가까운 도깨비에게 달려가 물고 밀쳐 내요',
+              sk: { n: '컹컹 짖기', d: '단계마다 더 세게 밀쳐요. 3단계부터 가끔 크게 짖어 둘레 도깨비를 밀어내고 느리게 해요' } },
+    kkachi: { n: '까치',   role: '깃털',   price: 350, upc: 50, d: 11, cd: 0.8, range: 300, mag: 0.15, skMag: 0.03, desc: '머리 위를 날며 깃털을 던지고, 구슬을 15% 더 멀리서 끌어와요',
+              sk: { n: '깃털 다발', d: '2단계에 깃털 2개, 4단계에 3개를 부채꼴로 던져요. 단계마다 구슬을 3% 더 멀리서 끌어와요' } }
   };
-  function petDmg(G) { var P = PETS[G.pet.k]; return P.d * (1 + 0.15 * G.t / 60) * (1 + 0.06 * G.meta.pow) * (G.buf && G.buf.pow > 0 ? 2 : 1); }
+  // 펫 키우기: 모든 펫이 같은 세 갈래(힘, 날쌤, 재주)를 엽전으로 5단계까지 키운다
+  var PET_UP = [
+    { k: 'pow',  n: '힘',   d: '펫 피해 +12%' },
+    { k: 'fast', n: '날쌤', d: '공격 간격 -6%' },
+    { k: 'sk',   n: '재주' }
+  ];
+  var PET_MAX = 5;
+  function petUpCost(k, lv) { return PETS[k].upc * (lv + 1); }
+  function petLvOf(G, k) { return G.pet && G.pet.lv && G.pet.lv[k] || 0; }
+  function petDmg(G) { var P = PETS[G.pet.k]; return P.d * (1 + 0.12 * petLvOf(G, 'pow')) * (1 + 0.15 * G.t / 60) * (1 + 0.06 * G.meta.pow) * (G.buf && G.buf.pow > 0 ? 2 : 1); }
+  function petCd(G) { return PETS[G.pet.k].cd * (1 - 0.06 * petLvOf(G, 'fast')); }
   function stepPet(G, dt) {
     var q = G.pet, P = PETS[q.k], p = G.p, dx, dy, d;
     q.cd -= dt; q.anim = Math.max(0, (q.anim || 0) - dt);
@@ -341,8 +357,14 @@ var SG = (function () {
       if (Math.abs(dx) > 2) q.fx = dx > 0 ? 1 : -1;
       if (e && d <= e.r + 16 && q.cd <= 0) {
         damage(G, e, petDmg(G), 'pet');
-        if (!e.dead && e.type !== 'boss') { var kb = e.type === 'club' ? 6 : 22; e.x += dx / d * kb; e.y += dy / d * kb; }
-        G.fx.push({ k: 'bite', x: q.x + dx / d * 10, y: q.y + dy / d * 10, t: 0.25 }); q.anim = 0.25; q.cd = P.cd; q.tgt = null;
+        if (!e.dead && e.type !== 'boss') { var kb = (e.type === 'club' ? 6 : 22) * (1 + 0.15 * petLvOf(G, 'sk')); e.x += dx / d * kb; e.y += dy / d * kb; }
+        G.fx.push({ k: 'bite', x: q.x + dx / d * 10, y: q.y + dy / d * 10, t: 0.25 }); q.anim = 0.25; q.cd = petCd(G); q.tgt = null;
+      }
+      // 재주 3단계부터: 크게 짖어 둘레를 밀어낸다 (3단계 6초, 5단계 4초마다)
+      var skl = petLvOf(G, 'sk');
+      if (skl >= 3) {
+        q.bark = (q.bark == null ? 2 : q.bark) - dt;
+        if (q.bark <= 0 && nearest(G, q.x, q.y, 120)) { var br = 80 + 10 * skl; areaHit(G, q.x, q.y, br, petDmg(G), 'pet', 36, 0.8); G.fx.push({ k: 'bark', x: q.x, y: q.y, r: br, t: 0.45 }); q.anim = 0.3; q.bark = 9 - skl; }
       }
     } else { // 까치: 머리 위를 맴돈다
       q.ang = (q.ang || 0) + dt * 2.2;
@@ -352,7 +374,9 @@ var SG = (function () {
       if (q.cd <= 0) {
         var t2 = nearest(G, q.x, q.y, P.range);
         if (t2) { var fx2 = t2.x - q.x, fy2 = t2.y - q.y, fl = Math.sqrt(fx2 * fx2 + fy2 * fy2) || 1; q.fx = fx2 > 0 ? 1 : -1;
-          shot(G, { k: 'feather', src: 'pet', x: q.x, y: q.y, vx: fx2 / fl * 420, vy: fy2 / fl * 420, r: 7, d: petDmg(G), t: 1, pierce: 1 }); q.cd = P.cd; q.anim = 0.2; }
+          var nf = 1 + (petLvOf(G, 'sk') >= 2 ? 1 : 0) + (petLvOf(G, 'sk') >= 4 ? 1 : 0), a0 = Math.atan2(fy2, fx2);
+          for (var fi = 0; fi < nf; fi++) { var fa = a0 + (fi - (nf - 1) / 2) * 0.2; shot(G, { k: 'feather', src: 'pet', x: q.x, y: q.y, vx: Math.cos(fa) * 420, vy: Math.sin(fa) * 420, r: 7, d: petDmg(G) * (fi === (nf - 1) / 2 || nf === 2 && fi === 0 ? 1 : 0.6), t: 1, pierce: 1 }); } // 더 던지는 깃털은 60%
+          q.cd = petCd(G); q.anim = 0.2; }
         else q.cd = 0.2;
       }
     }
@@ -451,7 +475,8 @@ var SG = (function () {
       kills: 0, bossKilled: false, spawnAcc: 0, ev: {}, chests: 0, nextId: 1, log: []
     };
     G.abil[H.start] = 1;
-    if (PETS[o.pet]) G.pet = { k: o.pet, x: -30, y: 20, cd: 0.8, fx: 1, ang: 0 };
+    if (PETS[o.pet]) { var pl = o.petLv || {}, cl = function (v) { return Math.max(0, Math.min(PET_MAX, v | 0)); };
+      G.pet = { k: o.pet, x: -30, y: 20, cd: 0.8, fx: 1, ang: 0, lv: { pow: cl(pl.pow), fast: cl(pl.fast), sk: cl(pl.sk) } }; }
     G.p.maxHp = H.hp + 10 * G.meta.hp; G.p.hp = G.p.maxHp;
     return G;
   }
@@ -460,7 +485,7 @@ var SG = (function () {
   function dmgScale(t) { return 1 + 0.15 * (t / 60); }
   function spdScale(t) { return 1 + 0.025 * (t / 60); }
   function speedOf(G) { return 150 * HEROES[G.hero].sp * (G.evo ? 1.1 : 1) * (G.buf && G.buf.star > 0 ? 1.25 : 1) * (1 + 0.05 * G.meta.spd + 0.1 * (G.pass.zipsin || 0)) * (G.buf && G.buf.spd > 0 ? 1.4 : 1); }
-  function magnetOf(G) { return 60 * (1 + 0.12 * G.meta.mag + 0.35 * (G.pass.pouch || 0) + (G.pet && PETS[G.pet.k].mag || 0)); }
+  function magnetOf(G) { return 60 * (1 + 0.12 * G.meta.mag + 0.35 * (G.pass.pouch || 0) + (G.pet ? (PETS[G.pet.k].mag || 0) + (PETS[G.pet.k].skMag || 0) * petLvOf(G, 'sk') : 0)); }
   function cdMul(G) { return 1 - 0.08 * (G.pass.incense || 0); }
   function owned(G) { var s = {}; for (var k in G.abil) if (ABIL[k].el) s[ABIL[k].el] = true; return s; }
   function links(G) { // 상생 연결: i 가 i+1 을 살림
@@ -849,7 +874,7 @@ var SG = (function () {
   }
 
   return { EL: EL, ELC: ELC, ABIL: ABIL, PASS: PASS, ITEMS: ITEMS, ETYPE: ETYPE, RUN: RUN, create: create, step: step, pick: pick, reroll: reroll, revive: revive, giveUp: giveUp,
-    coinsOf: coinsOf, xpNext: xpNext, links: links, cycle: cycle, owned: owned, dmgOf: dmgOf, todayElement: todayElement, spawnRate: spawnRate, rng: rng, addEnemy: addEnemy, MAXE: MAXE, summonAlly: summonAlly, dropItem: dropItem, ALLY_MAX: ALLY_MAX, ALLY_FROM: ALLY_FROM, ALLY_LIFE: ALLY_LIFE, HEROES: HEROES, PETS: PETS, chooseBoss: chooseBoss, makeCards: makeCards };
+    coinsOf: coinsOf, xpNext: xpNext, links: links, cycle: cycle, owned: owned, dmgOf: dmgOf, todayElement: todayElement, spawnRate: spawnRate, rng: rng, addEnemy: addEnemy, MAXE: MAXE, summonAlly: summonAlly, dropItem: dropItem, ALLY_MAX: ALLY_MAX, ALLY_FROM: ALLY_FROM, ALLY_LIFE: ALLY_LIFE, HEROES: HEROES, PETS: PETS, PET_UP: PET_UP, PET_MAX: PET_MAX, petUpCost: petUpCost, petDmg: petDmg, petCd: petCd, chooseBoss: chooseBoss, makeCards: makeCards };
 })();
 if (typeof module !== 'undefined') module.exports = SG;
 
@@ -866,6 +891,14 @@ if (!Array.isArray(save.heroes)) save.heroes = ['sani'].concat(save.hero && save
 if (!Array.isArray(save.pets)) save.pets = [];
 if (!save.heroes.includes(save.hero || 'sani')) save.hero = 'sani';
 if (save.pet && !save.pets.includes(save.pet)) save.pet = '';
+// 펫 키우기 단계: { 펫: { pow, fast, sk } }
+if (!save.petLv || typeof save.petLv !== 'object') save.petLv = {};
+const petLv = k => (save.petLv[k] = Object.assign({ pow: 0, fast: 0, sk: 0 }, save.petLv[k] || {}));
+const petStars = k => SG.PET_UP.reduce((a, u) => a + petLv(k)[u.k], 0);
+// 테스터 판(build.py --tester): 캐릭터와 펫을 모두 데려온 채로 시작한다
+const TESTER = typeof KS_TESTER !== 'undefined' && KS_TESTER;
+if (TESTER) { save.heroes = Object.keys(SG.HEROES); save.pets = Object.keys(SG.PETS); }
+const petUpPrice = (k, lv) => TESTER ? 0 : SG.petUpCost(k, lv); // 테스터 판은 펫 키우기도 무료
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
 
 // 오늘의 기운 (한국 시간 날짜)
@@ -959,9 +992,9 @@ const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(
 function titleScreen() {
   mode = 'title'; G = null; only('title'); $('hud').classList.remove('on'); $('dashb').classList.remove('on');
   $('today').textContent = `오늘의 기운: ${TODAY.el} (${TODAY.stem}${TODAY.branch}일) · ${TODAY.el} 능력 피해 +15%`;
-  $('best').textContent = `엽전 ${save.coins} · 최고 기록 ${save.best ? fmt(save.best) : '없음'} · 새벽 ${save.wins}번`;
+  $('best').textContent = `엽전 ${save.coins} · 최고 기록 ${save.best ? fmt(save.best) : '없음'} · 새벽 ${save.wins}번` + (TESTER ? ' · 테스터 판: 캐릭터·펫·펫 키우기 무료' : '');
   const H0 = SG.HEROES[save.hero] || SG.HEROES.sani; $('heroNow').textContent = `캐릭터: ${H0.n} (${H0.role}) · 바꾸기`; portrait($('heroIcon'), save.hero || 'sani', false, 1.3);
-  const P0 = SG.PETS[save.pet]; $('petNow').textContent = P0 ? `펫: ${P0.n} (${P0.role}) · 바꾸기` : '펫: 없음 · 데려오기'; petPortrait($('petIcon'), save.pet, 1.3);
+  const P0 = SG.PETS[save.pet]; $('petNow').textContent = P0 ? `펫: ${P0.n} (${P0.role})${petStars(save.pet) ? ' ★' + petStars(save.pet) : ''} · 바꾸기·키우기` : '펫: 없음 · 데려오기'; petPortrait($('petIcon'), save.pet, 1.3);
 }
 // 펫 그림을 작은 캔버스에 그린다
 function petPortrait(cv2, k, sc) {
@@ -1022,13 +1055,27 @@ function petWindow() {
     const P = SG.PETS[k], mine = !k || save.pets.includes(k);
     return `<button class="hcard${mine ? '' : ' locked'}" data-pet="${k}" aria-pressed="${k === pickPet}">${mine ? '' : `<span class="price">엽전 ${P.price}</span>`}
       <span class="pics"><canvas width="192" height="192" data-pp="${k}"></canvas></span>
-      <span class="hn">${P ? P.n : '펫 없이'}${P ? `<span class="role">${P.role}</span>` : ''}</span>
+      <span class="hn">${P ? P.n : '펫 없이'}${P ? `<span class="role">${P.role}</span>` : ''}${P && mine && petStars(k) ? `<span class="role">★${petStars(k)}</span>` : ''}</span>
       <p>${P ? P.desc : '혼자서 밤을 지켜요'}</p>
     </button>`;
   }).join('');
   $('petList').querySelectorAll('canvas[data-pp]').forEach(c => petPortrait(c, c.dataset.pp, 2.4));
-  $('petList').querySelectorAll('.hcard').forEach(b => b.addEventListener('click', () => { pickPet = b.dataset.pet; $('petList').querySelectorAll('.hcard').forEach(q => q.setAttribute('aria-pressed', q.dataset.pet === pickPet)); petOkLabel(); beep(700, .08, 'triangle', .08); }));
-  $('petCoins').textContent = `엽전 ${save.coins}`; petOkLabel(); only('petL');
+  $('petList').querySelectorAll('.hcard').forEach(b => b.addEventListener('click', () => { pickPet = b.dataset.pet; $('petList').querySelectorAll('.hcard').forEach(q => q.setAttribute('aria-pressed', q.dataset.pet === pickPet)); petOkLabel(); drawPetUp(); beep(700, .08, 'triangle', .08); }));
+  $('petCoins').textContent = `엽전 ${save.coins}`; petOkLabel(); drawPetUp(); only('petL');
+}
+// 펫 키우기 칸: 고른 펫을 데려왔을 때만 보인다. 갈래는 SG.PET_UP, 재주 설명은 펫마다(PETS[k].sk)
+function drawPetUp() {
+  const box = $('petUp'), k = pickPet, P = SG.PETS[k];
+  if (!P || !save.pets.includes(k)) { box.innerHTML = P ? `<div class="pnote">${P.n}을(를) 데려오면 엽전으로 키울 수 있어요.</div>` : ''; return; }
+  const L = petLv(k), M = SG.PET_MAX;
+  box.innerHTML = `<div class="pnote"><b>${P.n} 키우기</b> 단계는 펫마다 따로 쌓여요.</div>` + SG.PET_UP.map(u => {
+    const lv = L[u.k], pr = petUpPrice(k, lv), nm = u.k === 'sk' ? `${u.n}: ${P.sk.n}` : u.n, ds = u.k === 'sk' ? P.sk.d : u.d + ' (단계마다)';
+    return `<div><span><b>${nm}</b> ${'●'.repeat(lv)}${'○'.repeat(M - lv)}<small>${ds}</small></span><button data-pu="${u.k}" ${lv >= M || save.coins < pr ? 'disabled' : ''}>${lv >= M ? '최고' : pr ? '엽전 ' + pr : '무료'}</button></div>`;
+  }).join('');
+  box.querySelectorAll('[data-pu]').forEach(b => b.addEventListener('click', () => {
+    const u = b.dataset.pu, lv = petLv(k)[u], pr = petUpPrice(k, lv);
+    if (lv < M && save.coins >= pr) { save.coins -= pr; petLv(k)[u]++; store(); beep(880, .15, 'triangle'); $('petCoins').textContent = `엽전 ${save.coins}`; petOkLabel(); drawPetUp(); }
+  }));
 }
 function petOkLabel() { buyLabel($('petOk'), !pickPet || save.pets.includes(pickPet), pickPet ? SG.PETS[pickPet].price : 0, pickPet ? '이 펫과 함께할래요' : '펫 없이 할래요'); }
 $('openPet').addEventListener('click', petWindow);
@@ -1038,7 +1085,7 @@ $('petOk').addEventListener('click', () => {
 });
 function startRun() {
   wake(); save.runs++; store();
-  G = SG.create({ seed: (Date.now() & 0xffffff) + 1, meta: save.meta, todayEl: TODAY.el, hero: save.hero || 'sani', pet: save.pet || '' });
+  G = SG.create({ seed: (Date.now() & 0xffffff) + 1, meta: save.meta, todayEl: TODAY.el, hero: save.hero || 'sani', pet: save.pet || '', petLv: save.pet ? petLv(save.pet) : null });
   G.viewR = Math.hypot(W, H) / 2 / S + 40; G.freeRoll = 1; G.adRoll = 1; G.doubled = false;
   mode = 'play'; only(null); logN = 0; banner = { s: SG.HEROES[G.hero].n + ', 첫닭이 울 때까지 버텨요!', t: 2.5 };
   $('hud').classList.add('on'); $('dashb').classList.add('on');
@@ -1565,6 +1612,9 @@ function draw(t) {
     if (fx.k === 'punch') { const q = fx.t / .22, px = X(fx.x + fx.ax * fx.r * .6), py = Y(fx.y + fx.ay * fx.r * .6);
       cx.fillStyle = `rgba(255,122,60,${q * .45})`; cx.beginPath(); cx.arc(px, py, fx.r * S * (.75 - q * .3), 0, 7); cx.fill();
       cx.strokeStyle = `rgba(255,210,120,${q})`; cx.lineWidth = 3 * S; for (let k = -2; k <= 2; k++) { const aa = Math.atan2(fx.ay, fx.ax) + k * .32; cx.beginPath(); cx.moveTo(px + Math.cos(aa) * fx.r * S * .35, py + Math.sin(aa) * fx.r * S * .35); cx.lineTo(px + Math.cos(aa) * fx.r * S * (.6 + (1 - q) * .4), py + Math.sin(aa) * fx.r * S * (.6 + (1 - q) * .4)); cx.stroke(); } }
+    if (fx.k === 'bark') { const q = fx.t / .45, rr = fx.r * (1 - q * .55); // 삽살이 컹컹: 퍼지는 소리 고리
+      cx.strokeStyle = `rgba(255,214,140,${q * .9})`; cx.lineWidth = 4 * S * q + 1; [1, .72, .46].forEach(m => { cx.beginPath(); cx.arc(X(fx.x), Y(fx.y), rr * m * S, 0, 7); cx.stroke(); });
+      cx.fillStyle = `rgba(255,240,200,${q})`; cx.font = `bold ${Math.round(15 * S)}px sans-serif`; cx.textAlign = 'center'; cx.fillText('컹!', X(fx.x), Y(fx.y) - (22 + 10 * (1 - q)) * S); }
     if (fx.k === 'bite') { const q = fx.t / .25; cx.strokeStyle = `rgba(255,255,255,${q})`; cx.lineWidth = 3 * S; cx.beginPath(); cx.arc(X(fx.x), Y(fx.y) - 4 * S, 9 * S, .3, 2.84); cx.stroke(); cx.beginPath(); cx.arc(X(fx.x), Y(fx.y) + 4 * S, 9 * S, 3.44, 5.98); cx.stroke(); }
     if (fx.k === 'thrust') { const q = Math.min(1, fx.t / .2); cx.strokeStyle = '#8fd05a'; cx.lineWidth = 7 * S; cx.lineCap = 'round'; cx.beginPath(); cx.moveTo(X(fx.x), Y(fx.y)); cx.lineTo(X(fx.x + fx.ax * fx.L * (1.2 - q * .4)), Y(fx.y + fx.ay * fx.L * (1.2 - q * .4))); cx.stroke(); cx.strokeStyle = '#4c8a2e'; cx.lineWidth = 2 * S; cx.stroke(); cx.lineCap = 'butt'; }
     if (fx.k === 'brush') { const q = fx.t / .5, pr = Math.min(1, (1 - q) * 2.6); // 획을 하나씩 그어 간다
