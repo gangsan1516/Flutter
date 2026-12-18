@@ -1,0 +1,82 @@
+# 꼬마 산신 안드로이드 빌드
+# kkoma-sanshin/ 이 바뀐 PR, main push, 또는 Actions 탭 "Run workflow" 버튼으로 돈다.
+# 결과: Artifacts에 폰 설치용 APK와 Play 업로드용 AAB.
+# Play에 올리려면 저장소 secret 4개가 있어야 한다 (없으면 debug 키로 서명되고 경고가 나온다):
+#   KKOMA_UPLOAD_KEYSTORE_BASE64, KKOMA_UPLOAD_STORE_PASSWORD, KKOMA_UPLOAD_KEY_PASSWORD, KKOMA_UPLOAD_KEY_ALIAS
+name: kkoma-sanshin android
+
+on:
+  push:
+    branches: [main]
+    paths: ["kkoma-sanshin/**", ".github/workflows/kkoma-sanshin.yml"]
+  pull_request:
+    paths: ["kkoma-sanshin/**", ".github/workflows/kkoma-sanshin.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: kkoma-sanshin
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21" # AGP 9의 lint가 JDK 21 API(List.removeLast)를 쓴다. 앱 바이트코드는 17 그대로
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - name: 패키지 받기
+        run: flutter pub get
+
+      - name: 코드 검사와 시험
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: 업로드 키 준비 (secret이 있을 때만)
+        env:
+          KS_B64: ${{ secrets.KKOMA_UPLOAD_KEYSTORE_BASE64 }}
+          KS_STORE_PW: ${{ secrets.KKOMA_UPLOAD_STORE_PASSWORD }}
+          KS_KEY_PW: ${{ secrets.KKOMA_UPLOAD_KEY_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KKOMA_UPLOAD_KEY_ALIAS }}
+        run: |
+          if [ -z "$KS_B64" ]; then
+            echo "::warning::업로드 키 secret이 없어 debug 키로 서명합니다. 폰 설치 시험은 되지만 Play에는 올릴 수 없어요."
+            exit 0
+          fi
+          echo "$KS_B64" | base64 -d > android/app/upload-keystore.jks
+          {
+            echo "storeFile=upload-keystore.jks"
+            echo "storePassword=$KS_STORE_PW"
+            echo "keyPassword=$KS_KEY_PW"
+            echo "keyAlias=$KS_ALIAS"
+          } > android/key.properties
+
+      - name: APK와 AAB 만들기
+        run: |
+          flutter build apk --release
+          flutter build appbundle --release
+
+      - name: 서명 확인과 이름 정리
+        run: |
+          mkdir -p dist
+          V=$(grep '^version:' pubspec.yaml | awk '{print $2}' | tr '+' '-')
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/kkoma-sanshin-$V.apk"
+          cp build/app/outputs/bundle/release/app-release.aab "dist/kkoma-sanshin-$V.aab"
+          keytool -printcert -jarfile "dist/kkoma-sanshin-$V.aab" | grep -E "Owner|SHA256" || true
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kkoma-sanshin-${{ github.run_number }}
+          path: kkoma-sanshin/dist/*
+          retention-days: 14

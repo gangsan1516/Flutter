@@ -8,4 +8,5 @@ analyzer:
     - windows/**
     - ios/**
     - macos/**
+    - kkoma-sanshin/**
     - linux/**
